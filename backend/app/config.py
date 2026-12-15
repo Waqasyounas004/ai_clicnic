@@ -20,7 +20,8 @@ SEED_PASSWORD = os.getenv("SEED_PASSWORD", "")
 # Supabase Auth (login is checked against Supabase; roles stay in our own users table)
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "").strip()
-SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "").strip()  # server only, never send to browser
+USE_SUPABASE_AUTH = bool(SUPABASE_URL and SUPABASE_ANON_KEY)
 # true = if Supabase Auth is down/unconfigured or rejects, also try the local bcrypt password
 AUTH_FALLBACK_LOCAL = os.getenv("AUTH_FALLBACK_LOCAL", "true").strip().lower() in ("1", "true", "yes")
 

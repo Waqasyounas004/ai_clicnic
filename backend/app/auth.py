@@ -23,7 +23,11 @@ def authenticate(db, email: str, password: str) -> User | None:
         return None
     if supabase_auth.is_configured():
         try:
-            if supabase_auth.sign_in(email, password):
+            auth_id = supabase_auth.sign_in(email, password)
+            if auth_id:
+                if user.auth_id != auth_id:      # remember the Supabase Auth user id
+                    user.auth_id = auth_id
+                    db.commit()
                 return user
         except supabase_auth.SupabaseUnavailable as e:
             print(f"[auth] Supabase unavailable: {e}")

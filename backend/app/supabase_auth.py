@@ -1,83 +1,70 @@
-"""Thin Supabase Auth (GoTrue) client using only the standard library.
+"""Supabase Auth (GoTrue) API calls.
 
-- sign_in(): checks email + password against Supabase Auth (publishable / anon key)
-- create_user(): admin-creates a confirmed user (secret / service_role key), used by the seed
+- sign_in(): checks email + password with the publishable / anon key, returns the Supabase user id
+- ensure_user(): admin-creates a confirmed user with the secret / service_role key (used by the seed)
 """
-import json
-import urllib.error
-import urllib.request
+import httpx
 
-from app.config import SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_KEY
+from app.config import SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_KEY, USE_SUPABASE_AUTH
 
 TIMEOUT = 8  # seconds
 
 
 class SupabaseUnavailable(Exception):
-    """Supabase could not be reached or answered with a server error."""
+    """Supabase could not be reached, or answered with a server error / rate limit."""
 
 
 def is_configured() -> bool:
-    return bool(SUPABASE_URL and SUPABASE_ANON_KEY)
+    return USE_SUPABASE_AUTH
 
 
 def admin_configured() -> bool:
     return bool(SUPABASE_URL and SUPABASE_SERVICE_KEY)
 
 
-def _request(path: str, key: str, body: dict) -> tuple[int, dict]:
-    req = urllib.request.Request(
-        f"{SUPABASE_URL}/auth/v1{path}",
-        data=json.dumps(body).encode(),
-        method="POST",
-        headers={
-            "apikey": key,
-            # New sb_publishable_/sb_secret_ keys are accepted here only when equal to apikey
-            "Authorization": f"Bearer {key}",
-            "Content-Type": "application/json",
-        },
-    )
+def _headers(key: str) -> dict:
+    # New sb_publishable_/sb_secret_ keys are accepted as Bearer only when equal to apikey
+    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+
+
+def _post(path: str, key: str, body: dict) -> httpx.Response:
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            return r.status, json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        try:
-            data = json.loads(e.read() or b"{}")
-        except ValueError:
-            data = {}
-        return e.code, data
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise SupabaseUnavailable(str(e)) from e
+        return httpx.post(f"{SUPABASE_URL}/auth/v1{path}", json=body, headers=_headers(key), timeout=TIMEOUT)
+    except httpx.HTTPError as e:
+        raise SupabaseUnavailable(str(e) or type(e).__name__) from e
 
 
-def _message(data: dict) -> str:
-    return data.get("msg") or data.get("message") or data.get("error_description") or data.get("error") or ""
-
-
-def sign_in(email: str, password: str) -> bool:
-    """True = correct credentials, False = rejected. Raises SupabaseUnavailable on outage/5xx."""
-    status, _ = _request("/token?grant_type=password", SUPABASE_ANON_KEY,
-                         {"email": email, "password": password})
-    if status == 200:
-        return True
-    if status >= 500 or status == 429:
-        raise SupabaseUnavailable(f"HTTP {status}")
-    return False
-
-
-def create_user(email: str, password: str, name: str, role: str) -> str:
-    """Returns 'created', 'already exists' or 'FAILED (...)'."""
+def _message(r: httpx.Response) -> str:
     try:
-        status, data = _request("/admin/users", SUPABASE_SERVICE_KEY, {
-            "email": email,
-            "password": password,
-            "email_confirm": True,
-            "user_metadata": {"name": name, "role": role},
-        })
-    except SupabaseUnavailable as e:
-        return f"FAILED (network: {e})"
-    if status in (200, 201):
-        return "created"
-    msg = _message(data)
-    if status == 422 or "already" in msg.lower() or data.get("error_code") == "email_exists":
-        return "already exists"
-    return f"FAILED ({status}) {msg}".strip()
+        d = r.json()
+    except ValueError:
+        return r.text[:200]
+    return d.get("msg") or d.get("message") or d.get("error_description") or d.get("error") or ""
+
+
+def sign_in(email: str, password: str) -> str | None:
+    """Supabase user id if the password is right, None if rejected.
+    Raises SupabaseUnavailable on network errors, 5xx or 429."""
+    r = _post("/token?grant_type=password", SUPABASE_ANON_KEY, {"email": email, "password": password})
+    if r.status_code == 200:
+        return r.json().get("user", {}).get("id")
+    if r.status_code >= 500 or r.status_code == 429:
+        raise SupabaseUnavailable(f"HTTP {r.status_code}")
+    return None
+
+
+def ensure_user(email: str, password: str, name: str, role: str) -> str | None:
+    """Create a confirmed Supabase Auth user. Returns its new id, or None if it already exists.
+    Raises RuntimeError("401 ...") etc. on any other failure."""
+    r = _post("/admin/users", SUPABASE_SERVICE_KEY, {
+        "email": email,
+        "password": password,
+        "email_confirm": True,
+        "user_metadata": {"name": name, "role": role},
+    })
+    if r.status_code in (200, 201):
+        return r.json().get("id")
+    msg = _message(r)
+    if r.status_code == 422 or "already" in msg.lower():
+        return None
+    raise RuntimeError(f"{r.status_code} {msg}".strip())

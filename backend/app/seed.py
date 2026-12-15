@@ -41,13 +41,17 @@ def sync_supabase_auth_users():
         print("[seed] Supabase Auth skipped: SUPABASE_URL / SUPABASE_SERVICE_KEY not set")
         return
     for u in load_seed()["users"]:
-        result = supabase_auth.create_user(u["email"], _seed_password(), u["name"], u["role"])
-        print(f"[seed] Supabase Auth {u['email']}: {result}")
+        try:
+            new_id = supabase_auth.ensure_user(u["email"], _seed_password(), u["name"], u["role"])
+            print(f"[seed] Supabase Auth {u['email']}: {'created' if new_id else 'already exists'}")
+        except Exception as e:      # never crash the app because of this
+            print(f"[seed] Supabase Auth {u['email']}: FAILED {e}")
 
 
 def seed_all():
     """Create tables; fill users/doctors/appointments only if the DB is empty."""
     Base.metadata.create_all(engine)
+    sync_supabase_auth_users()      # safe on every start: existing users are skipped
     with SessionLocal() as db:
         if db.scalar(select(User).limit(1)):
             return False
@@ -81,5 +85,4 @@ def reset_demo_data(db):
 
 if __name__ == "__main__":
     seed_all()
-    sync_supabase_auth_users()
     print("Seeded.")

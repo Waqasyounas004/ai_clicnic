@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from app.config import SESSION_SECRET
-from app.seed import seed_all, sync_supabase_auth_users
+from app.seed import seed_all
 
 # Website files live in <project>/frontend, served at /static
 STATIC = Path(__file__).resolve().parents[2] / "frontend"
@@ -15,8 +15,7 @@ STATIC = Path(__file__).resolve().parents[2] / "frontend"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if seed_all():      # creates tables; seeds only when the DB is empty
-        sync_supabase_auth_users()
+    seed_all()          # creates tables, syncs Supabase Auth users; seeds only when the DB is empty
     yield
 
 

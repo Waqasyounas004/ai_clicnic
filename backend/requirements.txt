@@ -6,3 +6,4 @@ bcrypt
 itsdangerous
 python-dotenv
 openai
+httpx
