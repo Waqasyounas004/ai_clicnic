@@ -1,0 +1,31 @@
+{
+  "users": [
+    {"email": "reception@shifacare.example", "name": "Reception", "role": "RECEPTION"},
+    {"email": "bilal@shifacare.example", "name": "Bilal Hassan", "role": "PATIENT"},
+    {"email": "usama@shifacare.example", "name": "Usama Tariq", "role": "PATIENT"},
+    {"email": "rabia@shifacare.example", "name": "Rabia Anwar", "role": "PATIENT"},
+    {"email": "hira@shifacare.example", "name": "Hira Siddiqui", "role": "PATIENT"}
+  ],
+  "doctors": [
+    {
+      "name": "Dr. Nadia Rehman", "speciality": "General Physician",
+      "weekdays": [0, 1, 2, 3, 4], "start": "10:00", "end": "13:00",
+      "keywords": ["nadia", "general", "physician", "gp", "family", "normal doctor"]
+    },
+    {
+      "name": "Dr. Kashif Mir", "speciality": "Dentist",
+      "weekdays": [0, 2, 4], "start": "15:00", "end": "18:00",
+      "keywords": ["kashif", "dentist", "dental", "teeth", "tooth", "daant", "dant"]
+    },
+    {
+      "name": "Dr. Amna Farooq", "speciality": "Paediatrician",
+      "weekdays": [1, 3], "start": "11:00", "end": "14:00",
+      "keywords": ["amna", "child", "children", "kid", "baby", "paed", "ped", "bacha", "bachay", "bache"]
+    }
+  ],
+  "appointments": [
+    {"patient": "bilal@shifacare.example", "doctor": "Dr. Nadia Rehman", "start": "2026-12-17T11:00", "reason": null},
+    {"patient": "usama@shifacare.example", "doctor": "Dr. Kashif Mir", "start": "2026-12-16T16:00", "reason": null},
+    {"patient": "rabia@shifacare.example", "doctor": "Dr. Amna Farooq", "start": "2026-12-17T11:00", "reason": "For her child"}
+  ]
+}

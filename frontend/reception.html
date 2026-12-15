@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShifaCare – Reception</title><link rel="stylesheet" href="/static/style.css"></head><body>
+<div class="topbar">
+  <div><span class="brand">ShifaCare Reception</span></div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span class="pill" id="clinicDate">Clinic date: …</span>
+    <button class="btn danger" id="resetBtn">Reset demo data</button>
+    <button class="btn ghost" id="logoutBtn">Logout</button>
+  </div>
+</div>
+<div class="wrap"><div class="card">
+  <div class="filters">
+    <div><label for="doctorFilter">Doctor</label><select id="doctorFilter"><option value="">All doctors</option></select></div>
+    <div><label for="dateFilter">Date</label><input type="date" id="dateFilter"></div>
+    <button class="btn ghost" id="clearBtn">Clear</button>
+    <button class="btn ghost" id="refreshBtn">Refresh</button>
+    <span class="muted" id="count" style="margin-left:auto"></span>
+  </div>
+  <table><thead><tr><th>Patient</th><th>Doctor</th><th>Date</th><th>Time</th><th>Note</th><th>Status</th></tr></thead>
+  <tbody id="rows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody></table>
+  <p class="muted" style="margin-top:12px">Updates automatically every 10 seconds.</p>
+</div></div>
+<div class="toast" id="toast"></div>
+<script src="/static/reception.js"></script></body></html>
