@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShifaCare – Create account</title><link rel="stylesheet" href="/static/style.css"></head><body>
+<div class="login-box card">
+  <div class="brand">ShifaCare Family Clinic</div>
+  <p class="muted">Create a patient account · <span id="clinicDate">Clinic date: …</span></p>
+  <form id="signupForm">
+    <label for="name">Full name</label><input id="name" type="text" autocomplete="name" minlength="2" maxlength="100" required>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+    <label for="password">Password</label><input id="password" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="password2">Confirm password</label><input id="password2" type="password" autocomplete="new-password" minlength="8" required>
+    <div class="error" id="error"></div>
+    <button class="btn" id="signupBtn" style="width:100%">Create account</button>
+  </form>
+  <p class="muted" style="text-align:center;margin-top:16px">Already have an account? <a href="/">Log in</a></p>
+</div>
+<script src="/static/signup.js"></script></body></html>

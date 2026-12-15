@@ -41,6 +41,11 @@ def login_page():
     return FileResponse(STATIC / "login.html")
 
 
+@app.get("/signup")
+def signup_page():
+    return FileResponse(STATIC / "signup.html")
+
+
 @app.get("/patient")
 def patient_page():
     return FileResponse(STATIC / "patient.html")

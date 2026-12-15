@@ -34,10 +34,25 @@ def _post(path: str, key: str, body: dict) -> httpx.Response:
         raise SupabaseUnavailable(str(e) or type(e).__name__) from e
 
 
-def _message(r: httpx.Response) -> str:
+class SupabaseRejected(Exception):
+    """Supabase refused the request (e.g. weak_password, invalid email). .code has the error_code."""
+
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(f"{status} {message}".strip())
+        self.status, self.code, self.message = status, code, message
+
+
+def _json(r: httpx.Response) -> dict:
     try:
         d = r.json()
+        return d if isinstance(d, dict) else {}
     except ValueError:
+        return {}
+
+
+def _message(r: httpx.Response) -> str:
+    d = _json(r)
+    if not d:
         return r.text[:200]
     return d.get("msg") or d.get("message") or d.get("error_description") or d.get("error") or ""
 
@@ -55,7 +70,7 @@ def sign_in(email: str, password: str) -> str | None:
 
 def ensure_user(email: str, password: str, name: str, role: str) -> str | None:
     """Create a confirmed Supabase Auth user. Returns its new id, or None if it already exists.
-    Raises RuntimeError("401 ...") etc. on any other failure."""
+    Raises SupabaseRejected (e.g. 401 wrong key, weak_password) or SupabaseUnavailable."""
     r = _post("/admin/users", SUPABASE_SERVICE_KEY, {
         "email": email,
         "password": password,
@@ -64,7 +79,9 @@ def ensure_user(email: str, password: str, name: str, role: str) -> str | None:
     })
     if r.status_code in (200, 201):
         return r.json().get("id")
-    msg = _message(r)
-    if r.status_code == 422 or "already" in msg.lower():
+    if r.status_code >= 500 or r.status_code == 429:
+        raise SupabaseUnavailable(f"HTTP {r.status_code}")
+    code, msg = _json(r).get("error_code", "") or "", _message(r)
+    if code in ("email_exists", "user_already_exists") or "already" in msg.lower():
         return None
-    raise RuntimeError(f"{r.status_code} {msg}".strip())
+    raise SupabaseRejected(r.status_code, code, msg)
