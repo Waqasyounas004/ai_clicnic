@@ -11,10 +11,9 @@ import re
 from datetime import date, datetime, time
 
 from app.ai.deps import (
-    CLINIC_TODAY, PendingAction, check_slot, find_doctor, format_full, get_free_slots,
-    get_my_appointments, nearest_free_slots, resolve_date,
+    PendingAction, check_slot, find_doctor, format_full, format_short, get_free_slots,
+    get_my_appointments, list_doctors, nearest_free_slots, parse_time, resolve_date,
 )
-from app.ai.prompt import DOCTORS
 
 log = logging.getLogger(__name__)
 
@@ -70,47 +69,34 @@ class ToolError(Exception):
 
 # ---------------------------------------------------------------- helpers
 def _resolve(word) -> date:
+    """Person A's resolve_date (weekday names already never mean today)."""
     if not word:
         raise ToolError("Please give a date.")
-    w = str(word).strip().lower()
-    w = re.sub(r"^(next|this|coming)\s+", "", w)
-    m = re.search(r"\d{4}-\d{2}-\d{2}", w)
-    d = resolve_date(m.group(0) if m else w)
-    if d is None:  # e.g. "Friday 18 December" -> try each word
-        for part in w.replace(",", " ").split():
-            d = resolve_date(part)
-            if d:
-                break
+    w = re.sub(r"^(next|this|coming)\s+", "", str(word).strip().lower())
+    try:
+        d = resolve_date(w)
+    except ValueError:          # e.g. "2026-02-30"
+        d = None
     if d is None:
         raise ToolError(f"I couldn't understand the date '{word}'.")
-    # A weekday name never means today ("Tuesday" on a Tuesday = next week).
-    if d == CLINIC_TODAY and w not in ("today", "aaj") and not m:
-        d = date.fromordinal(d.toordinal() + 7)
     return d
 
 
 def _parse_time(text) -> time | None:
-    """'11:00', '11', '3pm', '3:30 pm', '15.30' -> time. 'same time'/empty -> None."""
+    """Person A's parse_time ('11', '4pm', '16:00'; bare 1-7 = afternoon). 'same time'/empty -> None."""
     if not text or "same" in str(text).lower():
         return None
-    s = str(text).strip().lower().replace(".", ":")
-    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", s)
-    if not m:
+    hm = parse_time(text)
+    if hm is None:
         raise ToolError(f"I couldn't understand the time '{text}'. Use HH:MM.")
-    h, mins, ampm = int(m.group(1)), int(m.group(2) or 0), m.group(3)
-    if ampm == "pm" and h < 12:
-        h += 12
-    if ampm == "am" and h == 12:
-        h = 0
-    if not (0 <= h < 24 and 0 <= mins < 60):
-        raise ToolError(f"'{text}' is not a valid time.")
-    return time(h, mins)
+    return time(*hm)
 
 
 def _doctor(db, text):
     doc = find_doctor(db, text or "")
     if doc is None:
-        raise ToolError(f"No doctor matches '{text}'. Doctors: " + ", ".join(d["name"] for d in DOCTORS))
+        raise ToolError(f"No doctor matches '{text}'. Doctors: "
+                        + ", ".join(d["name"] for d in list_doctors(db)))
     return doc
 
 
@@ -119,17 +105,17 @@ def _first_name(full: str) -> str:
     return parts[0] if parts else full
 
 
-def _short(dt: datetime) -> str:
-    return f"{dt:%a} {dt.day} {dt:%b} {dt:%H:%M}"
-
-
 def _start_of(appt: dict) -> datetime:
     s = appt["start"]
     return s if isinstance(s, datetime) else datetime.fromisoformat(str(s))
 
 
 def _booked(db, user) -> list[dict]:
-    return [a for a in get_my_appointments(db, user.id) if a.get("status", "BOOKED") == "BOOKED"]
+    """The patient's BOOKED appointments, only the fields the AI needs."""
+    return [{"id": a["id"], "doctor": a["doctor"], "doctor_id": a["doctor_id"],
+             "speciality": a.get("speciality"), "start": a["start"],
+             "when": a.get("full") or format_full(_start_of(a)), "status": a["status"]}
+            for a in get_my_appointments(db, user.id) if a.get("status") == "BOOKED"]
 
 
 def _fail(reason: str, **extra) -> dict:
@@ -156,7 +142,7 @@ def step_text(name: str, args: dict, db) -> str:
 
 # ---------------------------------------------------------------- handlers
 def _list_doctors(args, db, user):
-    return {"ok": True, "doctors": DOCTORS}, None
+    return {"ok": True, "doctors": list_doctors(db)}, None
 
 
 def _get_my_appointments(args, db, user):
@@ -174,7 +160,7 @@ def _get_available_slots(args, db, user):
                 "note": "No free slots that day." if not res["slots"] else ""}, None
     alts = nearest_free_slots(db, doc.id, datetime.combine(day, time(9)))
     return {**out, **_fail(res["reason"], working_days=res.get("working_days"),
-                           alternatives=[format_full(x) for x in alts])}, None
+                           alternatives=[format_full(x) for x in sorted(alts)])}, None
 
 
 def _pick_appointment(args, db, user) -> dict:
@@ -186,7 +172,7 @@ def _pick_appointment(args, db, user) -> dict:
         if not appts:
             raise ToolError("You have no upcoming appointments.")
         raise ToolError("You have several appointments; ask the patient which one: " + "; ".join(
-            f"id {a['id']}: {a.get('doctor')} on {a.get('when') or format_full(_start_of(a))}" for a in appts))
+            f"id {a['id']}: {a['doctor']} on {a['when']}" for a in appts))
     appt = next((a for a in appts if int(a["id"]) == int(aid)), None)
     if appt is None:
         raise ToolError(_REASONS["NOT_FOUND"])
@@ -194,16 +180,6 @@ def _pick_appointment(args, db, user) -> dict:
 
 
 def _save_pending(db, user, action, appt_id, doctor_id, new_start) -> int:
-    if db is None or PendingAction is None:
-        from app.stubs import FAKE_PENDING
-        for p in FAKE_PENDING.values():
-            if p["patient_id"] == user.id and p["status"] == "PENDING":
-                p["status"] = "REJECTED"
-        pid = max(FAKE_PENDING, default=0) + 1
-        FAKE_PENDING[pid] = {"id": pid, "patient_id": user.id, "action": action, "appointment_id": appt_id,
-                             "doctor_id": doctor_id, "new_start": new_start, "status": "PENDING",
-                             "created_at": datetime.now()}
-        return pid
     db.query(PendingAction).filter(
         PendingAction.patient_id == user.id, PendingAction.status == "PENDING"
     ).update({"status": "REJECTED"}, synchronize_session=False)
@@ -250,16 +226,17 @@ def _propose_change(args, db, user):
         chk = check_slot(db, doctor_id, new_start, ignore_appt_id=appt["id"] if appt else None)
         if not chk["ok"]:
             alts = nearest_free_slots(db, doctor_id, new_start)
+            extra = {k: v for k, v in chk.items() if k not in ("ok", "reason")}   # e.g. hours, working_days
             return _fail(chk["reason"], requested=format_full(new_start),
-                         alternatives=[format_full(x) for x in alts]), None
+                         alternatives=[format_full(x) for x in sorted(alts)], **extra), None
 
     pid = _save_pending(db, user, action, appt["id"] if appt else None, doctor_id, new_start)
     if action == "BOOK":
-        q = f"Book an appointment with {doctor_name} on {_short(new_start)}?"
+        q = f"Book an appointment with {doctor_name} on {format_short(new_start)}?"
     elif action == "RESCHEDULE":
-        q = f"Move your appointment from {_short(old_start)} to {_short(new_start)}?"
+        q = f"Move your appointment from {format_short(old_start)} to {format_short(new_start)}?"
     else:
-        q = f"Cancel your appointment with {doctor_name} on {_short(old_start)}?"
+        q = f"Cancel your appointment with {doctor_name} on {format_short(old_start)}?"
     card = {
         "pending_id": pid, "action": action, "doctor": doctor_name,
         "old": format_full(old_start) if old_start else None,
@@ -298,6 +275,5 @@ def run_tool(name: str, args, db, user) -> tuple[dict, dict | None]:
         return {"ok": False, "error": str(e)}, None
     except Exception as e:  # noqa: BLE001 - a bad argument must not crash the chat
         log.exception("tool %s failed with args %r", name, args)
-        if db is not None:
-            db.rollback()
+        db.rollback()
         return {"ok": False, "error": f"Could not run {name}: {type(e).__name__}."}, None

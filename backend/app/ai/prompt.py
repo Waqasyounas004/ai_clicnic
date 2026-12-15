@@ -1,17 +1,7 @@
-"""System prompt for the booking assistant. Dates are computed from CLINIC_NOW, never hard-coded."""
+"""System prompt for the booking assistant. Dates come from CLINIC_NOW; doctors come from the database."""
 from datetime import timedelta
 
-from app.ai.deps import CLINIC_NOW
-
-# Clinic facts the assistant may state. Also used by the list_doctors tool.
-DOCTORS = [
-    {"name": "Dr. Nadia Rehman", "speciality": "General Physician",
-     "working_days": ["Mon", "Tue", "Wed", "Thu", "Fri"], "hours": "10:00-13:00"},
-    {"name": "Dr. Kashif Mir", "speciality": "Dentist",
-     "working_days": ["Mon", "Wed", "Fri"], "hours": "15:00-18:00"},
-    {"name": "Dr. Amna Farooq", "speciality": "Paediatrician",
-     "working_days": ["Tue", "Thu"], "hours": "11:00-14:00"},
-]
+from app.ai.deps import CLINIC_NOW, list_doctors
 
 
 def _d(n: int) -> str:
@@ -19,11 +9,11 @@ def _d(n: int) -> str:
     return f"{day:%A} {day.day} {day:%B %Y} ({day.isoformat()})"
 
 
-def build_system_prompt() -> str:
+def build_system_prompt(db) -> str:
     now = CLINIC_NOW
     today_text = f"{now:%A} {now.day} {now:%B %Y}, {now:%H:%M}"
     doctors = "\n".join(
-        f"- {d['name']}, {d['speciality']}: {'/'.join(d['working_days'])} {d['hours']}" for d in DOCTORS
+        f"- {d['name']}, {d['speciality']}: {'/'.join(d['days'])} {d['hours']}" for d in list_doctors(db)
     )
     return f"""You are the booking assistant of ShifaCare Family Clinic, Islamabad.
 Right now it is {today_text}. This is the clinic's current time; ignore any other idea of today's date.
