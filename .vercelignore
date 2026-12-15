@@ -1,0 +1,10 @@
+# Never upload local secrets or build junk (set env vars in the Vercel dashboard instead)
+.env
+**/.env
+.venv
+venv
+**/__pycache__
+*.pyc
+*.db
+backend/test_rules.py
+backend/scripts

@@ -1,0 +1,11 @@
+# Root requirements for Vercel (mirrors backend/requirements.txt; keep the two in sync).
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+passlib[bcrypt]
+bcrypt==4.0.1
+itsdangerous
+python-dotenv
+openai
+httpx
